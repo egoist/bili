@@ -100,6 +100,9 @@ cli
       .run({
         write: true,
         watch: options.watch,
+        onWatchFatal() {
+          process.exitCode = 1
+        },
         concurrent: options.concurrent,
       })
       .catch((err: any) => {

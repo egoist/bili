@@ -10,6 +10,7 @@ import stringWidth from 'string-width'
 import {
   rollup,
   watch,
+  RollupWatcherEvent,
   Plugin as RollupPlugin,
   ModuleFormat as RollupFormat,
 } from 'rollup'
@@ -42,8 +43,13 @@ process.env.BUILD = 'production'
 interface RunOptions {
   write?: boolean
   watch?: boolean
+  /** Called after closing a watcher that cannot recover. */
+  onWatchFatal?: (error: Error) => void
   concurrent?: boolean
 }
+
+// Older Rollup watchers reported an initial build failure as FATAL.
+type WatchEvent = RollupWatcherEvent | { code: 'FATAL'; error: Error }
 
 interface RollupConfigInput {
   source: {
@@ -628,9 +634,13 @@ export class Bundler {
         })
       )
       const watcher = watch(configs)
-      watcher.on('event', (e) => {
-        if (e.code === 'ERROR') {
+      watcher.on('event', (e: WatchEvent) => {
+        if (e.code === 'ERROR' || e.code === 'FATAL') {
           logger.error(e.error.message)
+        }
+        if (e.code === 'FATAL') {
+          watcher.close()
+          options.onWatchFatal?.(e.error)
         }
       })
     } else {
